@@ -1,0 +1,15 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Local chat collector</title><link rel="stylesheet" href="popup.css"></head><body>
+<h1>Local chat collector</h1><p id="platform">Checking selected tab...</p>
+<p>Choose only a public livestream chat container. Nothing is captured until you preview matching rows and click Start. Existing chat history is skipped.</p>
+<form id="form">
+<label>Chat container CSS selector<input id="root" maxlength="350" required placeholder="#live-chat"></label>
+<label>One message row selector<input id="row" maxlength="350" required placeholder=".chat-message"></label>
+<label>Author selector inside row<input id="author" maxlength="350" required placeholder=".username"></label>
+<label>Message text selector inside row<input id="body" maxlength="350" required placeholder=".message"></label>
+<label>Optional native message ID attribute<input id="idAttr" maxlength="65" placeholder="data-message-id"></label>
+<label>Local plugin pairing token<input id="token" type="password" autocomplete="off" maxlength="64" placeholder="Enter once for current session"></label>
+<div class="buttons"><button id="preview" type="button">Preview matching rows</button><button id="start" type="button" disabled>Start this tab</button></div></form>
+<p id="result" role="status" aria-live="polite"></p><ul id="samples"></ul>
+<div class="buttons"><button id="stop" type="button">Stop this tab</button><button id="stopAll" type="button">Stop all tabs</button></div>
+<p id="conn" role="status"></p><small>Destination is fixed at ws://127.0.0.1:8765. No passwords, cookies, server calls, replies or remote control. Use browser Inspector only on your public chat. Suggested selectors are compatibility hints, not live verification.</small>
+<script src="core.js"></script><script src="popup.js"></script></body></html>

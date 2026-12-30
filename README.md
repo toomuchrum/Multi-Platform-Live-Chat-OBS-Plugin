@@ -1,46 +1,21 @@
-# Multi-Platform Live Chat OBS Plugin
+# Multi-Platform Live Chat OBS Plugin - OBS 33 development branch
 
-![Build Status](https://img.shields.io/badge/build-passing-brightgreen)
-![License](https://img.shields.io/badge/license-MIT-blue)
-![Platforms](https://img.shields.io/badge/platforms-19-orange)
+A dedicated native QWidget dock inside OBS Studio. The project collects and displays chat; it does not change stream keys, ingest endpoints, OBS scenes, or audio settings. No dependency on Social Stream Ninja.
 
-**Aggregate live chat from 19+ streaming platforms into a single OBS dock and browser source overlay!**
+## Development status
 
-## 🌟 Supported Platforms
+Target: **OBS Studio 33.0.3, Windows x64, Qt 6.11.1**. This is an experimental build branch until native load testing and live platform checks pass.
 
-**Fully Implemented:** YouTube • Twitch
+- Native API adapters being validated: **YouTube, Twitch, Rumble**.
+- Other supported source labels can use the optional **local-only browser collector**. Each chat tab requires explicit activation and verification of its visible message fields. A platform label is not proof of a live integration.
+- No chat posting, relay to external servers, passwords, or stream keys are collected by the browser collector. Local pairing tokens change with OBS restart and must remain private.
+- The native dock distinguishes active direct APIs, recently observed collector traffic, and configured connections. It never calls a configured or unsupported source connected.
+- Optional transparent text overlay connects to the same authenticated localhost listener; no remote avatar fetches or HTML from chat input.
 
-**Ready for Implementation:** Kick • Rumble • Gettr • Odysee • Pilled.net • Bigo Live • Instagram • Facebook • NimoTV • Retake.tv • SOOP • FC2 Live • Bitchute • DLive • Twitter/X • VK • Locals
+See [destination capability matrix](docs/DESTINATIONS.md), [build instructions](docs/BUILDING.md) and [browser collector](browser-collector/README.md). A successful fixture test verifies parsing/transport, not actual platform availability. Test each live account before relying on it.
 
-## ✨ Features
+## Safe installation
 
-- Unified Chat Dock - View all platform chats in OBS
-- Browser Source Overlay - Customizable on-stream display
-- WebSocket API - Build custom integrations
-- Real-time Sync - All platforms update simultaneously
+Build and package using the exact OBS and Qt target in the build instructions. Never overwrite OBS's existing Qt DLLs. Test in an isolated portable OBS profile with no broadcast before installing in your actual setup.
 
-## 📦 Installation
-
-1. Download the latest release
-2. Extract to OBS plugins folder
-3. Restart OBS Studio
-4. Open: View → Docks → Multi-Platform Chat
-
-## 🛠️ Building
-
-See [docs/BUILDING.md](docs/BUILDING.md)
-
-## 📄 License
-
-MIT License
-
----
-
-## 🌐 More From Us
-
-This plugin is part of [The Culture War](https://fcjr89.github.io/theculturewar) project.
-
-Visit our website for more tools and resources!
-
----
-
+MIT project. Platform API documentation and browser compatibility references are linked in the destination matrix. No Social Stream Ninja source is vendored.

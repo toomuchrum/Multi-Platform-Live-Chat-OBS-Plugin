@@ -1,78 +1,48 @@
-﻿#include "chat-aggregator.hpp"
+#include <obs-module.h>
+#include <obs-frontend-api.h>
+#include <QPointer>
+#include "chat-aggregator.hpp"
 #include "websocket-server.hpp"
+#include "chat-dock.hpp"
 
-// Don't include obs headers - we'll provide minimal stubs
-#define OBS_DECLARE_MODULE()
+OBS_DECLARE_MODULE()
+OBS_MODULE_USE_DEFAULT_LOCALE("multi-platform-chat","en-US")
 
-// Global instances
-ChatAggregator *g_chatAggregator = nullptr;
-WebSocketServer *g_webSocketServer = nullptr;
+static ChatAggregator *aggregator=nullptr;
+static WebSocketServer *server=nullptr;
+static QPointer<ChatDock> dock;
+static constexpr const char *dockId="multi-platform-chat-dock";
 
-// Minimal OBS module interface (no actual OBS integration)
-extern "C" {
+MODULE_EXPORT const char *obs_module_name(void){return "Multi-Platform Chat";}
+MODULE_EXPORT const char *obs_module_description(void){return "Native OBS chat dock with opt-in local collector";}
+MODULE_EXPORT const char *obs_module_author(void){return "The Culture War / Multi-Platform Chat contributors";}
 
-__declspec(dllexport) const char *obs_module_description(void)
-{
-    return "Multi-platform live chat aggregator";
-}
-
-__declspec(dllexport) const char *obs_module_name(void)
-{
-    return "Multi-Platform Chat";
-}
-
-__declspec(dllexport) const char *obs_module_author(void)
-{
-    return "Multi-Platform Chat Contributors";
-}
-
-__declspec(dllexport) bool obs_module_load(void)
-{
-    g_chatAggregator = new ChatAggregator();
-    if (!g_chatAggregator) {
-        return false;
+static void shutdown(){
+    if(dock){
+        obs_frontend_remove_dock(dockId);
+        if(dock)delete dock.data();
+        dock.clear();
     }
-
-    g_webSocketServer = new WebSocketServer(8765);
-    if (!g_webSocketServer) {
-        delete g_chatAggregator;
-        return false;
-    }
-    
-    g_webSocketServer->setChatAggregator(g_chatAggregator);
-    return true;
+    delete server;server=nullptr;
+    delete aggregator;aggregator=nullptr;
 }
-
-__declspec(dllexport) void obs_module_unload(void)
-{
-    if (g_webSocketServer) {
-        delete g_webSocketServer;
-        g_webSocketServer = nullptr;
-    }
-
-    if (g_chatAggregator) {
-        g_chatAggregator->disconnectAll();
-        delete g_chatAggregator;
-        g_chatAggregator = nullptr;
+bool obs_module_load(void){
+    try{
+        aggregator=new ChatAggregator();
+        server=new WebSocketServer(8765);
+        server->setChatAggregator(aggregator);
+        dock=new ChatDock();
+        dock->setChatAggregator(aggregator);
+        dock->setLocalBridge(server);
+        if(!obs_frontend_add_dock_by_id(dockId,"Multi-Platform Chat",dock.data())){
+            blog(LOG_ERROR,"[multi-platform-chat] Could not register OBS dock");
+            shutdown();return false;
+        }
+        if(!server->isRunning())blog(LOG_WARNING,"[multi-platform-chat] Local collector port unavailable; native chat still available");
+        blog(LOG_INFO,"[multi-platform-chat] Native dock registered");
+        return true;
+    }catch(...){
+        blog(LOG_ERROR,"[multi-platform-chat] Initialization failed");shutdown();return false;
     }
 }
-
-__declspec(dllexport) void obs_module_post_load(void)
-{
-}
-
-__declspec(dllexport) void obs_module_set_locale(const char *locale)
-{
-    (void)locale;
-}
-
-__declspec(dllexport) void obs_module_free_locale(void)
-{
-}
-
-__declspec(dllexport) const char *obs_module_text(const char *val)
-{
-    return val;
-}
-
-} // extern "C"
+void obs_module_unload(void){shutdown();}

@@ -1,121 +1,56 @@
-﻿name: Build OBS Plugin
+name: OBS 33.0.3 plugin and core tests
 
 on:
   push:
-    branches: [ main ]
+    branches: [main, obs33-native-chat-test]
   pull_request:
-    branches: [ main ]
+    branches: [main, obs33-native-chat-test]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
-  build-windows:
-    name: Windows Build
-    runs-on: windows-latest
-    
+  core-tests:
+    name: Offline Qt core tests
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
     steps:
-    - name: Checkout Code
-      uses: actions/checkout@v4
-    
-    - name: Install Qt
-      uses: jurplel/install-qt-action@v4
-      with:
-        version: '6.6.0'
-        host: 'windows'
-        target: 'desktop'
-        arch: 'win64_msvc2019_64'
-        modules: 'qtwebsockets'
-        cache: true
-    
-    - name: Setup MSVC
-      uses: microsoft/setup-msbuild@v2
-    
-    - name: Download OBS Dependencies
-      shell: powershell
-      run: |
-        Write-Host "Downloading OBS headers..."
-        git clone --branch 30.0.2 --depth 1 https://github.com/obsproject/obs-studio.git D:\obs-studio
-        
-        echo "LIBOBS_INCLUDE_DIR=D:\obs-studio\libobs" >> $env:GITHUB_ENV
-        
-        Write-Host "Done!"
-    
-    - name: Configure CMake
-      run: |
-        mkdir build
-        cd build
-        cmake .. -G "Visual Studio 17 2022" -A x64 `
-          -DCMAKE_PREFIX_PATH="${env:Qt6_DIR}"
-    
-    - name: Build Plugin
-      run: |
-        cd build
-        cmake --build . --config Release
-    
-    - name: Package Plugin with Dependencies
-      shell: powershell
-      run: |
-        # Create package directory
-        New-Item -ItemType Directory -Force -Path "package"
-        
-        # Copy the plugin DLL
-        Copy-Item "build\Release\multi-platform-chat.dll" -Destination "package\"
-        
-        # Find Qt bin directory (the install-qt-action sets this)
-        $qtRoot = $env:Qt6_DIR
-        if ([string]::IsNullOrEmpty($qtRoot)) {
-            # Fallback: search in common locations
-            $qtRoot = Get-ChildItem "D:\a\Multi-Platform-Live-Chat-OBS-Plugin\Qt" -Directory | 
-                      Where-Object { $_.Name -match "^6\." } | 
-                      Select-Object -First 1 | 
-                      ForEach-Object { Join-Path $_.FullName "msvc2019_64" }
-        }
-        
-        $qtBinPath = Join-Path $qtRoot "bin"
-        Write-Host "Qt root: $qtRoot"
-        Write-Host "Qt bin path: $qtBinPath"
-        
-        if (-not (Test-Path $qtBinPath)) {
-            Write-Host "ERROR: Qt bin path not found!"
-            Write-Host "Searching for Qt installation..."
-            Get-ChildItem "D:\a\Multi-Platform-Live-Chat-OBS-Plugin\" -Recurse -Filter "Qt6Core.dll" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_.FullName }
-            exit 1
-        }
-        
-        $qtDlls = @(
-            "Qt6Core.dll",
-            "Qt6Gui.dll", 
-            "Qt6Widgets.dll",
-            "Qt6Network.dll",
-            "Qt6WebSockets.dll"
-        )
-        
-        foreach ($dll in $qtDlls) {
-            $sourcePath = Join-Path $qtBinPath $dll
-            if (Test-Path $sourcePath) {
-                Copy-Item $sourcePath -Destination "package\"
-                Write-Host "Copied: $dll"
-            } else {
-                Write-Host "ERROR: $dll not found at $sourcePath"
-                exit 1
-            }
-        }
-        
-        # Copy Qt platform plugins
-        New-Item -ItemType Directory -Force -Path "package\platforms"
-        $platformPlugin = Join-Path $qtRoot "plugins\platforms\qwindows.dll"
-        if (Test-Path $platformPlugin) {
-            Copy-Item $platformPlugin -Destination "package\platforms\"
-            Write-Host "Copied: qwindows.dll"
-        } else {
-            Write-Host "WARNING: qwindows.dll not found"
-        }
-        
-        Write-Host "`nPackage contents:"
-        Get-ChildItem -Recurse package
-    
-    - name: Upload Artifact
-      uses: actions/upload-artifact@v4
-      with:
-        name: obs-plugin-windows-with-qt
-        path: package/*
-        if-no-files-found: error
+      - uses: actions/checkout@v4
+      - name: Install Linux test-only Qt development packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build g++ qt6-base-dev qt6-websockets-dev
+      - name: Configure standalone tests (no OBS)
+        run: cmake -S . -B build/core-tests -G Ninja -DCHAT_BUILD_PLUGIN=OFF -DCHAT_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release
+      - name: Build and test
+        run: |
+          cmake --build build/core-tests --parallel
+          ctest --test-dir build/core-tests --output-on-failure
+      - name: Offline browser collector fixtures
+        run: node --test browser-collector/tests/*.test.js
+
+  windows-obs33:
+    name: OBS 33.0.3 x64 / MSVC
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 60
+    needs: core-tests
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check matching build prerequisites
+        shell: pwsh
+        run: ./scripts/Build-Windows.ps1 -PreflightOnly
+      - name: Build the pinned OBS module; stage only
+        shell: pwsh
+        id: build
+        run: ./scripts/Build-Windows.ps1
+      - name: Upload staged package and SHA-256
+        uses: actions/upload-artifact@v4
+        with:
+          name: multi-platform-chat-obs33-x64
+          path: |
+            ${{ steps.build.outputs.archive }}
+            ${{ steps.build.outputs.checksum }}
+          if-no-files-found: error
+
+
